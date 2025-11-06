@@ -1,6 +1,6 @@
 # FEAT-001: Image Preview After Upload
 
-**Status**: In Progress  
+**Status**: Done  
 **Priority**: Medium  
 **Assigned**: AI Assistant  
 **Created**: 2025-11-04  

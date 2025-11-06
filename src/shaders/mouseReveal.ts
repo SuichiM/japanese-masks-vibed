@@ -25,9 +25,10 @@ export const mouseRevealFragmentShader = `
     float dist = distance(vUv, uMousePosition);
     float revealFactor = smoothstep(uRevealRadius, uRevealRadius - 0.05, dist);
     
-    // Show mask by default, reveal photo on mouse proximity
-    vec4 finalColor = mix(maskColor, photoColor, uIsRevealing ? revealFactor : 0.0);
+    // Show photo, apply mask where mouse is (if revealing)
+    float maskOpacity = maskColor.a * (uIsRevealing ? revealFactor : 0.0);
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

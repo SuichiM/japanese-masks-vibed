@@ -33,9 +33,10 @@ export const zoomRevealFragmentShader = `
     
     vec4 photoColor = texture2D(uPhotoTexture, zoomedUv);
     
-    // Fade in the photo as it zooms
-    vec4 finalColor = mix(maskColor, photoColor, uZoomProgress);
+    // Apply mask with zoom effect
+    float maskOpacity = maskColor.a * uZoomProgress;
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

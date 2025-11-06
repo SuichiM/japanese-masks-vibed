@@ -41,14 +41,15 @@ export const glitchTransitionFragmentShader = `
     // Combine RGB channels
     vec4 photoColor = vec4(photoR.r, photoG.g, photoB.b, photoG.a);
     
-    // Mix based on glitch intensity
+    // Apply mask with glitch intensity
     float mixFactor = smoothstep(0.0, 1.0, uGlitchIntensity);
-    vec4 finalColor = mix(maskColor, photoColor, mixFactor);
+    float maskOpacity = maskColor.a * mixFactor;
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
     // Add scanlines
     float scanline = sin(uv.y * 800.0 + uTime * 10.0) * 0.04 * uGlitchIntensity;
-    finalColor.rgb += scanline;
+    blended += scanline;
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

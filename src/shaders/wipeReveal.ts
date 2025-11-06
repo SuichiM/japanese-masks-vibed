@@ -20,10 +20,11 @@ export const wipeRevealFragmentShader = `
     vec4 photoColor = texture2D(uPhotoTexture, vUv);
     vec4 maskColor = texture2D(uMaskTexture, vUv);
     
-    // Horizontal wipe with smooth edge
+    // Horizontal wipe - mask appears left to right
     float edge = smoothstep(uWipeProgress - 0.05, uWipeProgress + 0.05, vUv.x);
-    vec4 finalColor = mix(photoColor, maskColor, edge);
+    float maskOpacity = maskColor.a * edge;
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

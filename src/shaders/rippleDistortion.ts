@@ -32,12 +32,13 @@ export const rippleDistortionFragmentShader = `
     
     vec4 photoColor = texture2D(uPhotoTexture, distortedUv);
     
-    // Reveal photo in ripple area
+    // Apply mask in ripple area
     float revealRadius = uRippleTime * 0.3;
     float revealFactor = smoothstep(revealRadius - 0.1, revealRadius, dist);
     
-    vec4 finalColor = mix(photoColor, maskColor, revealFactor);
+    float maskOpacity = maskColor.a * revealFactor;
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

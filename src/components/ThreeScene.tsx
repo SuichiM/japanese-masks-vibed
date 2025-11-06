@@ -64,6 +64,14 @@ const SceneContent = ({
   const [progress, setProgress] = useState(0);
   const [time, setTime] = useState(0);
 
+  // Calculate aspect ratio for plane
+  const aspectRatio = useMemo(() => {
+    if (photoTexture && photoTexture.image) {
+      return photoTexture.image.width / photoTexture.image.height;
+    }
+    return 1;
+  }, [photoTexture]);
+
   // Get shader and uniforms based on effect type
   const { vertexShader, fragmentShader, uniforms } = useMemo(() => {
     const baseUniforms = {
@@ -102,7 +110,7 @@ const SceneContent = ({
           fragmentShader: fadeTransitionFragmentShader,
           uniforms: {
             ...baseUniforms,
-            uFadeProgress: { value: 0 },
+            uFadeProgress: { value: 0 }, // Start with photo visible
           },
         };
 
@@ -229,7 +237,7 @@ const SceneContent = ({
   }, [gl, effect]);
 
   // Animation loop
-  useFrame((state, delta) => {
+  useFrame((_state, delta) => {
     if (!meshRef.current || !meshRef.current.material) return;
 
     const material = meshRef.current.material as THREE.ShaderMaterial;
@@ -247,6 +255,7 @@ const SceneContent = ({
           setProgress(newProgress);
           material.uniforms.uRevealProgress.value = newProgress;
           material.uniforms.uIsRevealing.value = true;
+          console.log("Circle reveal progress:", newProgress);
 
           if (newProgress >= 1.5) {
             setTimeout(() => {
@@ -261,6 +270,10 @@ const SceneContent = ({
         {
           const newProgress = (Math.sin(time * 0.5) + 1) * 0.5;
           material.uniforms.uFadeProgress.value = newProgress;
+          // Log once per second
+          if (Math.floor(time) !== Math.floor(time - delta)) {
+            console.log("Fade progress:", newProgress.toFixed(2));
+          }
         }
         break;
 
@@ -314,9 +327,42 @@ const SceneContent = ({
     }
   });
 
+  // Debug: Log uniforms on first render
+  useEffect(() => {
+    if (meshRef.current && meshRef.current.material) {
+      const material = meshRef.current.material as THREE.ShaderMaterial;
+      console.log("=== SHADER DEBUG ===");
+      console.log("Effect:", effect);
+      console.log("Photo texture:", material.uniforms.uPhotoTexture?.value);
+      console.log("Mask texture:", material.uniforms.uMaskTexture?.value);
+      console.log("Uniforms:", Object.keys(material.uniforms));
+
+      // Test if textures have data
+      if (material.uniforms.uPhotoTexture?.value) {
+        const photoTex = material.uniforms.uPhotoTexture.value;
+        console.log(
+          "Photo texture size:",
+          photoTex.image?.width,
+          "x",
+          photoTex.image?.height
+        );
+      }
+      if (material.uniforms.uMaskTexture?.value) {
+        const maskTex = material.uniforms.uMaskTexture.value;
+        console.log(
+          "Mask texture size:",
+          maskTex.image?.width,
+          "x",
+          maskTex.image?.height
+        );
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effect]);
+
   return (
     <mesh ref={meshRef}>
-      <planeGeometry args={[2, 2]} />
+      <planeGeometry args={[2 * aspectRatio, 2]} />
       <shaderMaterial
         vertexShader={vertexShader}
         fragmentShader={fragmentShader}
@@ -334,106 +380,96 @@ interface ThreeSceneProps {
 
 export const ThreeScene = ({ photoUrl, maskType, effect }: ThreeSceneProps) => {
   const [photoTexture, setPhotoTexture] = useState<THREE.Texture | null>(null);
-  const [maskTexture, setMaskTexture] = useState<THREE.Texture | null>(null);
+  const [compositedTexture, setCompositedTexture] =
+    useState<THREE.Texture | null>(null);
+
+  console.log("ThreeScene render:", {
+    photoUrl: photoUrl.substring(0, 50) + "...",
+    maskType,
+    effect,
+  });
 
   useEffect(() => {
     const loader = new THREE.TextureLoader();
 
-    // Load photo texture
-    loader.load(photoUrl, (texture) => {
-      texture.minFilter = THREE.LinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      setPhotoTexture(texture);
-    });
+    // Load photo texture first
+    loader.load(
+      photoUrl,
+      (photoTex) => {
+        photoTex.minFilter = THREE.LinearFilter;
+        photoTex.magFilter = THREE.LinearFilter;
+        console.log(
+          "Photo texture loaded:",
+          photoTex.image.width,
+          "x",
+          photoTex.image.height
+        );
+        setPhotoTexture(photoTex);
 
-    // Generate mask texture (placeholder until real masks are added)
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext("2d");
+        // Now load mask and create composited version
+        if (maskType === "tengu") {
+          loader.load(
+            "/masks/tengu.png",
+            (maskTex) => {
+              maskTex.minFilter = THREE.LinearFilter;
+              maskTex.magFilter = THREE.LinearFilter;
+              console.log(
+                "Mask loaded:",
+                maskTex.image.width,
+                "x",
+                maskTex.image.height
+              );
 
-    if (ctx) {
-      // Background gradient
-      const gradient = ctx.createRadialGradient(256, 256, 0, 256, 256, 256);
-      gradient.addColorStop(0, "#d32f2f");
-      gradient.addColorStop(0.5, "#b71c1c");
-      gradient.addColorStop(1, "#c62828");
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, 512, 512);
+              // Create composited image: photo + mask overlay
+              const canvas = document.createElement("canvas");
+              canvas.width = photoTex.image.width;
+              canvas.height = photoTex.image.height;
+              const ctx = canvas.getContext("2d");
 
-      // Mask face shape
-      ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
-      ctx.beginPath();
-      ctx.ellipse(256, 256, 150, 200, 0, 0, Math.PI * 2);
-      ctx.fill();
+              if (ctx) {
+                // Draw photo as base
+                ctx.drawImage(photoTex.image, 0, 0);
 
-      // Eyes
-      ctx.fillStyle = "rgba(0, 0, 0, 0.9)";
-      ctx.beginPath();
-      ctx.ellipse(206, 226, 25, 35, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(306, 226, 25, 35, 0, 0, Math.PI * 2);
-      ctx.fill();
+                // Draw mask on top (centered and scaled to fit)
+                const scale = Math.min(
+                  canvas.width / maskTex.image.width,
+                  canvas.height / maskTex.image.height
+                );
+                const scaledWidth = maskTex.image.width * scale;
+                const scaledHeight = maskTex.image.height * scale;
+                const x = (canvas.width - scaledWidth) / 2;
+                const y = (canvas.height - scaledHeight) / 2;
 
-      // Mouth (varies by mask type)
-      if (maskType === "hannya" || maskType === "oni") {
-        // Angry mouth with fangs
-        ctx.beginPath();
-        ctx.arc(256, 320, 50, 0, Math.PI);
-        ctx.fill();
-        // Fangs
-        ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
-        ctx.beginPath();
-        ctx.moveTo(220, 320);
-        ctx.lineTo(230, 350);
-        ctx.lineTo(240, 320);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(272, 320);
-        ctx.lineTo(282, 350);
-        ctx.lineTo(292, 320);
-        ctx.fill();
-      } else if (maskType === "okame" || maskType === "hyottoko") {
-        // Happy mouth
-        ctx.fillStyle = "rgba(0, 0, 0, 0.9)";
-        ctx.beginPath();
-        ctx.arc(256, 296, 30, Math.PI, 0);
-        ctx.fill();
-      } else {
-        // Neutral mouth
-        ctx.beginPath();
-        ctx.arc(256, 296, 40, 0, Math.PI);
-        ctx.fill();
+                ctx.drawImage(maskTex.image, x, y, scaledWidth, scaledHeight);
+
+                console.log("Composited texture created (photo + mask)");
+                const compositedTex = new THREE.CanvasTexture(canvas);
+                compositedTex.minFilter = THREE.LinearFilter;
+                compositedTex.magFilter = THREE.LinearFilter;
+                setCompositedTexture(compositedTex);
+              }
+            },
+            undefined,
+            (error) => {
+              console.error("Error loading mask:", error);
+            }
+          );
+        } else {
+          // For other masks, generate procedural composited texture
+          console.log("Generating procedural mask for:", maskType);
+          // TODO: Implement procedural mask compositing
+          // For now, just use photo as composited (no mask)
+          setCompositedTexture(photoTex);
+        }
+      },
+      undefined,
+      (error) => {
+        console.error("Error loading photo texture:", error);
       }
-
-      // Special features by mask type
-      if (maskType === "kitsune") {
-        // Fox ears/whiskers indication
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(150, 240);
-        ctx.lineTo(100, 220);
-        ctx.moveTo(362, 240);
-        ctx.lineTo(412, 220);
-        ctx.stroke();
-      } else if (maskType === "tengu") {
-        // Long nose
-        ctx.fillStyle = "rgba(211, 47, 47, 0.9)";
-        ctx.beginPath();
-        ctx.ellipse(256, 280, 20, 40, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    setMaskTexture(texture);
+    );
   }, [photoUrl, maskType]);
 
-  if (!photoTexture || !maskTexture) {
+  if (!photoTexture || !compositedTexture) {
     return (
       <div className="w-full h-[400px] md:h-[600px] flex items-center justify-center bg-black rounded-xl">
         <div className="text-white text-lg animate-pulse">Loading scene...</div>
@@ -449,7 +485,7 @@ export const ThreeScene = ({ photoUrl, maskType, effect }: ThreeSceneProps) => {
       >
         <SceneContent
           photoTexture={photoTexture}
-          maskTexture={maskTexture}
+          maskTexture={compositedTexture}
           effect={effect}
         />
       </Canvas>

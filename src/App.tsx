@@ -22,7 +22,7 @@ function App() {
       {/* Header */}
       <header className="bg-japanese-black border-b-4 border-japanese-red py-8 md:py-12 px-4">
         <div className="max-w-6xl mx-auto text-center">
-          <h1 className="text-4xl md:text-6xl font-bold text-white mb-3 md:mb-4">
+          <h1 className="text-3xl md:text-5xl font-bold text-white mb-3 md:mb-4">
             🎭 Japanese Masks Vibe
           </h1>
           <p className="text-base md:text-xl text-gray-300">
@@ -77,7 +77,13 @@ function App() {
                 Step 3: Experience the Effect
               </h2>
               <p className="text-gray-400">
-                Interact with your masked photo using various effects
+                {selectedEffect === "mouseReveal"
+                  ? "Move your mouse over the image to reveal the mask"
+                  : selectedEffect === "circleReveal"
+                  ? "Click anywhere to apply the mask in expanding circles"
+                  : selectedEffect === "rippleDistortion"
+                  ? "Move your mouse to create ripple effects with the mask"
+                  : "Watch as the mask automatically blends with your photo"}
               </p>
             </div>
 

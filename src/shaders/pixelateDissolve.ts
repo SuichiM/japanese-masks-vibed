@@ -33,8 +33,9 @@ export const pixelateDissolveFragmentShader = `
     float randomValue = hash(pixelatedUv);
     float dissolveFactor = step(randomValue, uDissolveProgress);
     
-    vec4 finalColor = mix(maskColor, photoColor, dissolveFactor);
+    float maskOpacity = maskColor.a * dissolveFactor;
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

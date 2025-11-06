@@ -23,8 +23,9 @@ export const diagonalWipeFragmentShader = `
     // Diagonal wipe from top-left to bottom-right
     float diagonal = (vUv.x + vUv.y) * 0.5;
     float edge = smoothstep(uWipeProgress - 0.05, uWipeProgress + 0.05, diagonal);
-    vec4 finalColor = mix(photoColor, maskColor, edge);
+    float maskOpacity = maskColor.a * edge;
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

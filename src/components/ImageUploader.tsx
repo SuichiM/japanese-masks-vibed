@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useImageCapture } from "../hooks/useImageCapture";
 import { resizeImage, loadImage } from "../utils/imageProcessing";
 import { cn } from "../utils/cn";
@@ -73,12 +73,40 @@ export const ImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
 
   const confirmImage = () => {
     if (guideImage && canvasRef.current) {
-      // Export the final positioned image
-      const finalImage = canvasRef.current.toDataURL("image/jpeg", 0.92);
-      onImageSelect(finalImage);
-      setShowGuide(false);
-      setGuideImage(null);
-      setImageOffset({ x: 0, y: 0 });
+      // Export ONLY the positioned image WITHOUT the guide overlay
+      loadImage(guideImage).then((img) => {
+        const tempCanvas = document.createElement("canvas");
+        const tempCtx = tempCanvas.getContext("2d");
+
+        if (tempCtx) {
+          // Set canvas to image dimensions
+          tempCanvas.width = img.width;
+          tempCanvas.height = img.height;
+
+          // Draw just the image at the offset position
+          const canvas = canvasRef.current!;
+          const scaleX = img.width / canvas.width;
+          const scaleY = img.height / canvas.height;
+
+          tempCtx.drawImage(
+            img,
+            imageOffset.x * scaleX,
+            imageOffset.y * scaleY,
+            img.width,
+            img.height,
+            0,
+            0,
+            img.width,
+            img.height
+          );
+
+          const finalImage = tempCanvas.toDataURL("image/jpeg", 0.92);
+          onImageSelect(finalImage);
+          setShowGuide(false);
+          setGuideImage(null);
+          setImageOffset({ x: 0, y: 0 });
+        }
+      });
     }
   };
 
@@ -208,13 +236,15 @@ export const ImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
   };
 
   // Update canvas when guideImage or imageOffset changes
-  if (canvasRef.current && guideImage && showGuide) {
-    loadImage(guideImage).then((img) => {
-      if (canvasRef.current) {
-        drawGuideWithOffset(canvasRef.current, img, imageOffset);
-      }
-    });
-  }
+  useEffect(() => {
+    if (canvasRef.current && guideImage && showGuide) {
+      loadImage(guideImage).then((img) => {
+        if (canvasRef.current) {
+          drawGuideWithOffset(canvasRef.current, img, imageOffset);
+        }
+      });
+    }
+  }, [guideImage, showGuide, imageOffset]);
 
   return (
     <div className="flex flex-col items-center gap-6 p-4 md:p-8">

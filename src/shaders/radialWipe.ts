@@ -27,11 +27,10 @@ export const radialWipeFragmentShader = `
     float angle = atan(centered.y, centered.x) + PI; // 0 to 2PI
     
     // Smooth transition at sweep edge
-    float normalizedSweep = uSweepAngle / (2.0 * PI);
     float edgeSmooth = smoothstep(uSweepAngle - 0.1, uSweepAngle + 0.1, angle);
+    float maskOpacity = maskColor.a * edgeSmooth;
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    vec4 finalColor = mix(photoColor, maskColor, edgeSmooth);
-    
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;

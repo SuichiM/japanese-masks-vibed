@@ -1,4 +1,4 @@
-// Fade Transition Effect - Simple cross-fade
+// Fade Transition Effect - Reveals masked version of photo
 
 export const fadeTransitionVertexShader = `
   varying vec2 vUv;
@@ -10,19 +10,19 @@ export const fadeTransitionVertexShader = `
 `;
 
 export const fadeTransitionFragmentShader = `
-  uniform sampler2D uPhotoTexture;
-  uniform sampler2D uMaskTexture;
+  uniform sampler2D uPhotoTexture;      // Original photo
+  uniform sampler2D uMaskTexture;       // Photo WITH mask overlaid (composited)
   uniform float uFadeProgress;
   
   varying vec2 vUv;
   
   void main() {
-    vec4 photoColor = texture2D(uPhotoTexture, vUv);
-    vec4 maskColor = texture2D(uMaskTexture, vUv);
+    vec4 originalPhoto = texture2D(uPhotoTexture, vUv);
+    vec4 maskedPhoto = texture2D(uMaskTexture, vUv);
     
-    // Simple linear interpolation between mask and photo
-    vec4 finalColor = mix(maskColor, photoColor, uFadeProgress);
+    // Blend from original photo to masked version based on progress
+    vec4 blended = mix(originalPhoto, maskedPhoto, uFadeProgress);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = blended;
   }
 `;

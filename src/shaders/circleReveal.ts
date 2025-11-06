@@ -25,9 +25,10 @@ export const circleRevealFragmentShader = `
     float dist = distance(vUv, uClickPosition);
     float revealFactor = smoothstep(uRevealProgress + 0.05, uRevealProgress, dist);
     
-    // Show mask by default, reveal photo from click point
-    vec4 finalColor = mix(photoColor, maskColor, uIsRevealing ? revealFactor : 1.0);
+    // Apply mask in expanding circle from click point
+    float maskOpacity = maskColor.a * (uIsRevealing ? revealFactor : 0.0);
+    vec3 blended = mix(photoColor.rgb, maskColor.rgb, maskOpacity);
     
-    gl_FragColor = finalColor;
+    gl_FragColor = vec4(blended, 1.0);
   }
 `;
