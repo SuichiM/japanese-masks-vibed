@@ -57,7 +57,7 @@ const SceneContent = ({
   effect,
 }: SceneContentProps) => {
   const meshRef = useRef<THREE.Mesh>(null);
-  const { gl } = useThree();
+  const { gl, invalidate } = useThree();
   const [mousePos, setMousePos] = useState(new THREE.Vector2(0.5, 0.5));
   const [clickPos, setClickPos] = useState(new THREE.Vector2(0.5, 0.5));
   const [isRevealing, setIsRevealing] = useState(false);
@@ -208,6 +208,10 @@ const SceneContent = ({
 
       if (effect === "mouseReveal" || effect === "rippleDistortion") {
         setIsRevealing(true);
+        // Debug log (throttled)
+        if (Math.random() < 0.01) {
+          console.log("Mouse move:", x.toFixed(2), y.toFixed(2));
+        }
       }
     };
 
@@ -215,6 +219,8 @@ const SceneContent = ({
       const rect = gl.domElement.getBoundingClientRect();
       const x = (e.clientX - rect.left) / rect.width;
       const y = 1 - (e.clientY - rect.top) / rect.height;
+
+      console.log("Canvas clicked at UV:", x.toFixed(2), y.toFixed(2));
 
       if (effect === "circleReveal") {
         setClickPos(new THREE.Vector2(x, y));
@@ -230,9 +236,12 @@ const SceneContent = ({
     canvas.addEventListener("mousemove", handleMouseMove);
     canvas.addEventListener("click", handleClick);
 
+    console.log("Event listeners attached for effect:", effect);
+
     return () => {
       canvas.removeEventListener("mousemove", handleMouseMove);
       canvas.removeEventListener("click", handleClick);
+      console.log("Event listeners removed");
     };
   }, [gl, effect]);
 
@@ -360,6 +369,49 @@ const SceneContent = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effect]);
 
+  // Force material update when textures change
+  useEffect(() => {
+    if (meshRef.current?.material) {
+      const material = meshRef.current.material as THREE.ShaderMaterial;
+      material.needsUpdate = true;
+
+      // Also mark textures for re-upload when effect changes
+      if (material.uniforms.uPhotoTexture?.value) {
+        material.uniforms.uPhotoTexture.value.needsUpdate = true;
+      }
+      if (material.uniforms.uMaskTexture?.value) {
+        material.uniforms.uMaskTexture.value.needsUpdate = true;
+      }
+
+      console.log(
+        "Material and textures marked for update due to texture/effect change"
+      );
+    }
+  }, [maskTexture, photoTexture, effect]);
+
+  // Force React Three Fiber to re-render when textures or effect changes
+  useEffect(() => {
+    invalidate();
+    console.log("R3F invalidated for texture/effect update");
+  }, [maskTexture, photoTexture, effect, invalidate]);
+
+  // Update uniforms when effect changes to ensure textures are properly bound
+  useEffect(() => {
+    if (meshRef.current?.material) {
+      const material = meshRef.current.material as THREE.ShaderMaterial;
+
+      // Force update the texture uniforms
+      if (material.uniforms.uPhotoTexture) {
+        material.uniforms.uPhotoTexture.value = photoTexture;
+      }
+      if (material.uniforms.uMaskTexture) {
+        material.uniforms.uMaskTexture.value = maskTexture;
+      }
+
+      console.log("Uniforms updated for effect:", effect);
+    }
+  }, [effect, photoTexture, maskTexture]);
+
   return (
     <mesh ref={meshRef}>
       <planeGeometry args={[2 * aspectRatio, 2]} />
@@ -398,6 +450,7 @@ export const ThreeScene = ({ photoUrl, maskType, effect }: ThreeSceneProps) => {
       (photoTex) => {
         photoTex.minFilter = THREE.LinearFilter;
         photoTex.magFilter = THREE.LinearFilter;
+        photoTex.needsUpdate = true; // Force GPU upload
         console.log(
           "Photo texture loaded:",
           photoTex.image.width,
@@ -413,6 +466,7 @@ export const ThreeScene = ({ photoUrl, maskType, effect }: ThreeSceneProps) => {
             (maskTex) => {
               maskTex.minFilter = THREE.LinearFilter;
               maskTex.magFilter = THREE.LinearFilter;
+              maskTex.needsUpdate = true; // Force GPU upload
               console.log(
                 "Mask loaded:",
                 maskTex.image.width,
@@ -430,15 +484,23 @@ export const ThreeScene = ({ photoUrl, maskType, effect }: ThreeSceneProps) => {
                 // Draw photo as base
                 ctx.drawImage(photoTex.image, 0, 0);
 
-                // Draw mask on top (centered and scaled to fit)
-                const scale = Math.min(
-                  canvas.width / maskTex.image.width,
-                  canvas.height / maskTex.image.height
-                );
+                // Scale mask to a larger size (60% width, 70% height of canvas)
+                const targetWidth = canvas.width * 0.6;
+                const targetHeight = canvas.height * 0.7;
+
+                // Calculate scale to fit mask within target dimensions (maintain aspect ratio)
+                const scaleX = targetWidth / maskTex.image.width;
+                const scaleY = targetHeight / maskTex.image.height;
+                const scale = Math.min(scaleX, scaleY); // Use smaller scale to fit within bounds
+
                 const scaledWidth = maskTex.image.width * scale;
                 const scaledHeight = maskTex.image.height * scale;
-                const x = (canvas.width - scaledWidth) / 2;
-                const y = (canvas.height - scaledHeight) / 2;
+
+                // Center position matching the guide (centerY = canvas.height / 2.2)
+                const centerX = canvas.width / 2;
+                const centerY = canvas.height / 2.2;
+                const x = centerX - scaledWidth / 2;
+                const y = centerY - scaledHeight / 2;
 
                 ctx.drawImage(maskTex.image, x, y, scaledWidth, scaledHeight);
 
@@ -446,6 +508,7 @@ export const ThreeScene = ({ photoUrl, maskType, effect }: ThreeSceneProps) => {
                 const compositedTex = new THREE.CanvasTexture(canvas);
                 compositedTex.minFilter = THREE.LinearFilter;
                 compositedTex.magFilter = THREE.LinearFilter;
+                compositedTex.needsUpdate = true; // CRITICAL: Force GPU upload
                 setCompositedTexture(compositedTex);
               }
             },

@@ -1,8 +1,9 @@
 # Attempts to Fix Apply Effects Bug
 
 **Date**: November 5, 2025  
+**Last Updated**: November 6, 2025  
 **Issue**: Effects not rendering - user sees original photo but no mask overlay or effect application  
-**Status**: UNRESOLVED
+**Status**: BREAKTHROUGH - ROOT CAUSE IDENTIFIED
 
 ---
 
@@ -90,6 +91,185 @@ Analyzed working_example/ directory which had a functional fluid reveal effect.
 - Removed alpha compositing logic - now just simple blend between two images
 
 **Result**: Still not working after all these changes
+
+---
+
+## BREAKTHROUGH DISCOVERY (November 6, 2025)
+
+### Critical Finding: Viewport Resize Trigger
+
+**Discovery**: Effects ARE working but require a viewport resize event to render properly.
+
+**Reproduction Steps**:
+
+1. Upload image
+2. Adjust image to guides
+3. Select Tengu mask
+4. Choose an auto effect (fadeTransition, wipeReveal, etc.)
+5. **Trigger**: Resize viewport (mobile ↔ desktop breakpoint)
+6. **Result**: Effect renders correctly FOR THE FIRST TIME ONLY
+
+**Key Observations**:
+
+✅ **Works once per effect**: First viewport resize after selecting an effect triggers rendering  
+❌ **Doesn't work on subsequent resizes**: Changing viewport size again has no effect  
+❌ **Doesn't work when changing effects**: Switching to a different effect and resizing doesn't trigger  
+✅ **Auto effects only**: fadeTransition, wipeReveal, diagonalWipe, pixelateDissolve, radialWipe, zoomReveal, glitchTransition  
+❌ **Interactive effects still broken**: mouseReveal, circleReveal, rippleDistortion never work
+
+**Specific Behavior Pattern**:
+
+- Mobile → Desktop resize: Effect appears
+- Desktop → Mobile resize: Effect appears
+- No resize: Effect never appears
+- Second resize: No change
+- Change effect + resize: No change
+
+### Root Cause Analysis
+
+This behavior strongly suggests a **React Three Fiber canvas initialization issue**:
+
+**Theory**: The composited texture is created and set in state, but Three.js doesn't receive/apply it until the canvas re-renders due to viewport size change.
+
+**Possible causes**:
+
+1. **Texture not marked for update**:
+
+   ```javascript
+   compositedTex.needsUpdate = true; // Missing?
+   ```
+
+2. **React Three Fiber cache issue**:
+
+   - Canvas component caches render state
+   - Viewport resize forces full re-render
+   - Texture finally gets uploaded to GPU during re-render
+
+3. **Uniform update timing**:
+
+   - `useMemo` for shader setup might not trigger when texture changes
+   - Uniforms created before texture is ready
+   - Resize triggers useMemo re-execution
+
+4. **Material update missing**:
+
+   ```javascript
+   material.needsUpdate = true; // After changing uniforms?
+   ```
+
+5. **WebGL context state**:
+   - Texture uploaded but not bound to correct texture unit
+   - Resize triggers texture rebinding
+   - First render has stale texture state
+
+### Why Interactive Effects Still Fail
+
+Interactive effects (mouseReveal, circleReveal, rippleDistortion) never work even with resize because:
+
+**Hypothesis**: They rely on event listeners that aren't properly attached or mouse position uniforms that aren't updating.
+
+Evidence from code:
+
+- `handleMouseMove` and `handleClick` defined in `useEffect`
+- Event listeners added to `gl.domElement` (canvas)
+- But if canvas isn't properly initialized, events might not fire
+- Or mouse position → UV coordinate conversion might be broken
+
+**Test needed**: Log mouse events to confirm they're firing and positions are correct.
+
+### Implications
+
+This discovery narrows the issue significantly:
+
+**NOT the problem**:
+
+- ❌ Shader logic (shaders work once triggered)
+- ❌ Texture compositing (compositedTexture is correct)
+- ❌ Texture loading (all textures load successfully)
+- ❌ Animation loop (useFrame runs correctly)
+
+**IS the problem**:
+
+- ✅ React Three Fiber render/update cycle
+- ✅ Texture → GPU upload timing
+- ✅ Material/uniform update propagation
+- ✅ Canvas initialization sequence
+
+### Recommended Fix Approaches
+
+**Priority 1: Force texture update**
+
+```typescript
+const compositedTex = new THREE.CanvasTexture(canvas);
+compositedTex.minFilter = THREE.LinearFilter;
+compositedTex.magFilter = THREE.LinearFilter;
+compositedTex.needsUpdate = true; // ← ADD THIS
+setCompositedTexture(compositedTex);
+```
+
+**Priority 2: Force material update in useEffect**
+
+```typescript
+useEffect(() => {
+  if (meshRef.current?.material) {
+    const material = meshRef.current.material as THREE.ShaderMaterial;
+    material.needsUpdate = true;
+    material.uniformsNeedUpdate = true;
+  }
+}, [compositedTexture]); // Trigger when texture changes
+```
+
+**Priority 3: Invalidate React Three Fiber**
+
+```typescript
+import { useThree } from "@react-three/fiber";
+
+const { invalidate } = useThree();
+useEffect(() => {
+  if (compositedTexture) {
+    invalidate(); // Force re-render
+  }
+}, [compositedTexture, invalidate]);
+```
+
+**Priority 4: Debug event listeners**
+
+```typescript
+useEffect(() => {
+  const handleMouseMove = (e: MouseEvent) => {
+    console.log("Mouse move:", e.clientX, e.clientY); // Verify events fire
+    // ... rest of handler
+  };
+  // ... rest of event setup
+}, [gl, effect]);
+```
+
+### Updated Status Summary
+
+**What We Now Know Works**:
+
+✅ Shader compilation and execution  
+✅ Texture compositing (mask overlays correctly on photo)  
+✅ Animation loop (uniforms update each frame)  
+✅ Auto effects logic (fade, wipe, zoom, etc.)  
+✅ Viewport-triggered rendering (proves everything works)
+
+**What We Now Know Is Broken**:
+
+❌ Initial canvas render (doesn't show effect until resize)  
+❌ Texture/material update propagation (React Three Fiber issue)  
+❌ Interactive effect event handling (mouse/click events)  
+❌ Effect switching (only first effect works with resize trick)
+
+**Next Debugging Steps**:
+
+1. **Add `needsUpdate` flags** to texture and material
+2. **Use `invalidate()`** to force React Three Fiber re-render
+3. **Log event handlers** to verify mouse events fire
+4. **Test effect switching** after applying fixes
+5. **Verify interactive effects** after fixing render issue
+
+**Critical insight**: The fact that resize works proves our shader logic, texture compositing, and animation are all correct. The bug is purely a rendering/update timing issue in React Three Fiber or Three.js state management.
 
 ---
 

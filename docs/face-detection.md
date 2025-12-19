@@ -6,6 +6,237 @@
 
 ---
 
+## Current Issues with Manual Image Positioning
+
+### Problem: Empty Space After Image Adjustment
+
+**Current Behavior** (as of Nov 6, 2025):
+
+- User uploads image and sees face alignment guide (red oval)
+- User drags image to position face within the guide
+- When image is moved, empty/black space appears in the canvas borders
+- After confirming, this results in non-centered image in Step 3
+- The cropping solution (exporting visible area) helps but still shows empty space during positioning
+
+**Example**:
+
+```
+┌─────────────────┐
+│░░░░░░░░░░░░░░░░░│  ← Empty space (image dragged down/right)
+│░░░┌─────────┐░░░│
+│░░░│  Image  │░░░│  ← User's photo
+│░░░│  Here   │░░░│
+│░░░└─────────┘░░░│
+└─────────────────┘
+```
+
+**Why This Happens**:
+
+- Image maintains its original dimensions
+- Canvas is fixed size
+- Dragging creates offset but doesn't resize/scale the image
+- User expects guide to help center face, but gets black borders
+
+### Desired Behavior
+
+**What Should Happen**:
+
+1. User uploads image
+2. **Image is automatically scaled** to fill the canvas/guide area
+3. **Face detection identifies face bounds**
+4. **Image is resized/scaled** so that the detected face matches the guide oval size
+5. Image is positioned so face is centered in guide
+6. No empty space visible - image fills entire working area
+7. User can still manually adjust if needed
+
+**Visual Goal**:
+
+```
+┌─────────────────┐
+│█████████████████│  ← Image fills entire canvas
+│███┌─────────┐███│  ← Guide overlay
+│███│  Face   │███│  ← Detected face matches guide
+│███└─────────┘███│
+│█████████████████│  ← No empty space
+└─────────────────┘
+```
+
+### Proposed Solution (Face Detection Integration)
+
+#### Phase 1: Smart Image Scaling (No Face Detection) ✅ IMPLEMENTED
+
+**Status**: ✅ Completed (Nov 6, 2025)
+
+**Implementation**:
+
+- Added `resizeImageWithScale()` utility function in `src/utils/imageProcessing.ts`
+- Modified `proceedToGuide()` in `ImageUploader.tsx` to calculate scale and resize image
+- Image is now automatically scaled to fill canvas before guide is shown
+- Scale calculation uses `Math.max(scaleX, scaleY)` to ensure full coverage
+
+**Changes Made**:
+
+```typescript
+// src/utils/imageProcessing.ts
+export const resizeImageWithScale = (
+  image: HTMLImageElement,
+  scale: number
+): string => {
+  // Scales image by factor while maintaining quality
+};
+
+// src/components/ImageUploader.tsx - proceedToGuide()
+const scaleX = canvasWidth / img.width;
+const scaleY = canvasHeight / img.height;
+const scale = Math.max(scaleX, scaleY); // Ensures full coverage
+
+if (scale > 1) {
+  const scaledImage = resizeImageWithScale(img, scale);
+  setGuideImage(scaledImage);
+}
+```
+
+**Result**:
+
+- ✅ No more empty space when positioning image
+- ✅ Image fills entire canvas working area
+- ✅ Better UX - less visible black borders
+- ⚠️ Note: User may still need to drag for precise positioning
+
+**Remaining Issues**:
+
+- Image may be larger than canvas after scaling (edges crop out)
+- No intelligent face detection yet - user must manually position
+- See Phase 2 for automatic face-based positioning
+
+---
+
+#### Phase 2: Face Detection + Intelligent Scaling (PLANNED)
+
+```typescript
+// In ImageUploader.tsx - proceedToGuide()
+const proceedToGuide = async () => {
+  if (previewImage) {
+    const img = await loadImage(previewImage);
+
+    // Calculate scale to ensure image covers entire canvas
+    const canvasWidth = 1920; // Target canvas width
+    const canvasHeight = 1080; // Target canvas height
+
+    const scaleX = canvasWidth / img.width;
+    const scaleY = canvasHeight / img.height;
+
+    // Use larger scale to ensure full coverage (may crop edges)
+    const scale = Math.max(scaleX, scaleY);
+
+    // Resize image to fill canvas
+    const scaledImage = resizeImageWithScale(img, scale);
+
+    setGuideImage(scaledImage);
+    setImageOffset({ x: 0, y: 0 });
+    setShowPreview(false);
+    setShowGuide(true);
+  }
+};
+```
+
+**Phase 2: Face Detection + Intelligent Scaling**
+
+```typescript
+// After face detection
+const face = await detectFace(img);
+
+if (face) {
+  // Get face bounding box
+  const faceBox = face.box;
+  const faceWidth = faceBox.width;
+  const faceHeight = faceBox.height;
+
+  // Calculate scale so face matches guide size
+  const guideWidth = canvasWidth * 0.4; // Guide is 40% of canvas
+  const guideHeight = canvasHeight * 0.5; // Guide is 50% of canvas
+
+  const scaleX = guideWidth / faceWidth;
+  const scaleY = guideHeight / faceHeight;
+  const scale = Math.max(scaleX, scaleY);
+
+  // Resize image based on face size
+  const scaledImage = resizeImageWithScale(img, scale);
+
+  // Calculate offset to center face in guide
+  const guideCenterX = canvasWidth / 2;
+  const guideCenterY = canvasHeight / 2.2;
+
+  const faceCenterX = ((faceBox.xMin + faceBox.xMax) / 2) * scale;
+  const faceCenterY = ((faceBox.yMin + faceBox.yMax) / 2) * scale;
+
+  const offsetX = guideCenterX - faceCenterX;
+  const offsetY = guideCenterY - faceCenterY;
+
+  setGuideImage(scaledImage);
+  setImageOffset({ x: offsetX, y: offsetY });
+  setShowGuide(true);
+}
+```
+
+**Phase 3: Handle No Face Detected**
+
+```typescript
+// Fallback: Center and scale image to fill canvas
+if (!face) {
+  // Use smart scaling to fill canvas
+  const scale = Math.max(canvasWidth / img.width, canvasHeight / img.height);
+
+  const scaledImage = resizeImageWithScale(img, scale);
+
+  // Center the image
+  const offsetX = (canvasWidth - scaledImage.width) / 2;
+  const offsetY = (canvasHeight - scaledImage.height) / 2;
+
+  setGuideImage(scaledImage);
+  setImageOffset({ x: offsetX, y: offsetY });
+
+  showNotification("No face detected - image centered automatically");
+}
+```
+
+### Implementation Notes
+
+**New Utility Function Needed**:
+
+```typescript
+// src/utils/imageProcessing.ts
+export const resizeImageWithScale = (
+  img: HTMLImageElement,
+  scale: number
+): string => {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+
+  canvas.width = img.width * scale;
+  canvas.height = img.height * scale;
+
+  ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  return canvas.toDataURL("image/jpeg", 0.92);
+};
+```
+
+**Benefits of This Approach**:
+
+- ✅ Eliminates empty space during positioning
+- ✅ Image always fills working area
+- ✅ Face automatically sized to match guide
+- ✅ Better UX - less manual adjustment needed
+- ✅ Works with or without face detection
+
+**Implementation Priority**:
+
+1. ~~**Quick Win**: Add smart scaling (Phase 1) - 30 minutes~~ ✅ COMPLETED
+2. **Full Solution**: Integrate face detection (Phase 2-3) - 4-6 hours
+
+---
+
 ## Overview
 
 Automatically detect facial landmarks and position the mask to perfectly align with the user's face dimensions. Eliminates manual positioning and provides a professional result immediately.

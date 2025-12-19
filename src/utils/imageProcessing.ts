@@ -106,3 +106,25 @@ export const resizeImage = (
 
   return canvas.toDataURL("image/jpeg", 0.92);
 };
+
+/**
+ * Resize image by a specific scale factor
+ * Used to ensure image fills canvas without empty space
+ */
+export const resizeImageWithScale = (
+  image: HTMLImageElement,
+  scale: number
+): string => {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+
+  const width = image.width * scale;
+  const height = image.height * scale;
+
+  canvas.width = width;
+  canvas.height = height;
+  ctx.drawImage(image, 0, 0, width, height);
+
+  return canvas.toDataURL("image/jpeg", 0.92);
+};

@@ -1,0 +1,164 @@
+{
+  "$schema": "https://aka.ms/codetour-schema",
+  "title": "Architecture Overview",
+  "description": "Complete walkthrough of the Japanese Masks Vibe application architecture",
+  "isPrimary": true,
+  "nextTour": "Shader System Deep Dive",
+  "steps": [
+    {
+      "title": "Welcome to Japanese Masks Vibe! 🎭",
+      "description": "# Welcome!\n\nThis tour will guide you through the complete architecture of the **Japanese Masks Vibe** application.\n\n## What You'll Learn\n\n- 🏗️ **Application Structure**: How the app is organized\n- 🔄 **State Flow**: How data moves through components\n- 🎨 **Rendering Pipeline**: Three.js + React integration\n- ⚡ **WebGL Shaders**: How visual effects are implemented\n- 📱 **Responsive Design**: Mobile-first approach with Tailwind\n\n## Tech Stack Overview\n\n- **React 18** + **TypeScript** - Component framework\n- **Three.js** + **React Three Fiber** - WebGL rendering\n- **Vite** - Build tool and dev server\n- **Tailwind CSS** - Utility-first styling\n\n## Application Flow\n\n```\nUser uploads photo → Selects mask → Experiences WebGL effects\n        ↓                 ↓                    ↓\n  ImageUploader    MaskSelector        ThreeScene\n                                    (+ EffectSelector)\n```\n\nLet's dive in! 🚀"
+    },
+    {
+      "file": "src/main.tsx",
+      "description": "## Application Entry Point\n\nThis is where the React application bootstraps. Key points:\n\n- **React.StrictMode**: Enables additional development checks\n- **ReactDOM.createRoot**: Uses React 18's concurrent rendering\n- **Root element**: Mounts to `#root` in `index.html`\n\nThe app renders with strict mode to catch potential issues early in development.",
+      "line": 6
+    },
+    {
+      "file": "src/index.css",
+      "description": "## Global Styles & Tailwind Setup\n\nThis file configures:\n\n1. **Tailwind directives**: `@tailwind base/components/utilities`\n2. **Custom Japanese-themed colors**: Defined in `tailwind.config.js`\n3. **Global resets**: Ensures consistent styling across browsers\n\nTailwind generates utility classes at build time based on usage in components.",
+      "line": 1
+    },
+    {
+      "file": "src/types/index.ts",
+      "description": "## Type Definitions\n\nCentral type definitions for the entire application:\n\n### Core Types\n- **MaskType**: Union of 6 traditional Japanese mask names\n- **EffectType**: Union of 10 WebGL shader effects\n\n### Interfaces\n- **Mask**: Complete mask metadata with image path\n- **Effect**: Effect metadata with category (interactive/auto)\n- **AppState**: Top-level application state shape\n\nThese types ensure type safety across all components and prevent runtime errors.",
+      "line": 1
+    },
+    {
+      "file": "src/constants/effects.ts",
+      "description": "## Effect Definitions\n\nDefines all available visual effects with metadata:\n\n### Effect Categories\n\n**Interactive Effects** (3):\n- `mouseReveal` - Follow cursor\n- `circleReveal` - Expanding circles on click\n- `rippleDistortion` - Water ripple effect\n\n**Auto Effects** (7):\n- `fadeTransition`, `wipeReveal`, `diagonalWipe`\n- `pixelateDissolve`, `radialWipe`, `zoomReveal`\n- `glitchTransition`\n\n### Exported Arrays\n- `INTERACTIVE_EFFECTS` and `AUTO_EFFECTS` are filtered for UI rendering\n- Used by `EffectSelector` component to organize the interface",
+      "line": 3
+    },
+    {
+      "file": "src/App.tsx",
+      "line": 1,
+      "description": "## Main Application Component\n\nThe `App.tsx` orchestrates the entire application flow. This is the **state management hub**.\n\n### Key Responsibilities\n\n1. **State Management**: Holds three critical pieces of state:\n   - `uploadedImage` - Base64 photo data\n   - `selectedMask` - Currently selected mask type\n   - `selectedEffect` - Active shader effect\n\n2. **Conditional Rendering**: Controls which component displays based on state\n\n3. **State Flow**: Passes state down and callbacks up (unidirectional data flow)\n\nLet's examine the state structure..."
+    },
+    {
+      "file": "src/App.tsx",
+      "line": 12,
+      "pattern": "const \\[uploadedImage",
+      "description": "## Application State\n\nThree pieces of state control the entire application flow:\n\n```typescript\nuploadedImage: string | null     // Base64 photo or null\nselectedMask: MaskType | null    // Chosen mask or null\nselectedEffect: EffectType       // Default: 'mouseReveal'\n```\n\n### State-Driven UI Flow\n\n1. **No image** → Show `ImageUploader`\n2. **Image but no mask** → Show `MaskSelector`\n3. **Image + mask** → Show `ThreeScene` + `EffectSelector`\n\nThis creates a natural progressive disclosure pattern for users."
+    },
+    {
+      "file": "src/App.tsx",
+      "line": 35,
+      "pattern": "!uploadedImage \\?",
+      "description": "## Conditional Rendering Pattern\n\nThe app uses a **three-tier conditional rendering** strategy:\n\n```tsx\n{!uploadedImage ? (\n  <ImageUploader />           // Step 1\n) : !selectedMask ? (\n  <MaskSelector />            // Step 2\n) : (\n  <ThreeScene />              // Step 3\n)}\n```\n\n### Why This Pattern?\n\n- **Clear user journey**: One step at a time\n- **No global state library needed**: Simple local state suffices\n- **Easy to reason about**: Each branch is independent\n- **Progressive enhancement**: Natural mobile-first experience"
+    },
+    {
+      "file": "src/App.tsx",
+      "line": 44,
+      "pattern": "onImageSelect=",
+      "description": "## Data Flow: Parent → Child Props\n\n`ImageUploader` receives a callback prop:\n\n```tsx\nonImageSelect={setUploadedImage}\n```\n\n### How It Works\n\n1. User uploads/captures photo in `ImageUploader`\n2. Component processes image (resize, optimize)\n3. Calls `onImageSelect(base64String)`\n4. **Updates parent state** via `setUploadedImage`\n5. **Triggers re-render** → Shows `MaskSelector`\n\nThis is React's **\"lifting state up\"** pattern - parent owns the state, child reports changes."
+    },
+    {
+      "file": "src/components/ImageUploader.tsx",
+      "line": 1,
+      "description": "## ImageUploader Component\n\nHandles photo acquisition through two methods:\n\n### Features\n\n1. **File Upload**: Traditional file input\n2. **Webcam Capture**: Live camera feed with face guide\n3. **Image Processing**: Resize to max 1920x1080\n4. **Preview System**: Shows preview before confirmation\n5. **Drag & Position**: Manual photo alignment\n\n### Dependencies\n\n- `useImageCapture` hook - Camera access\n- `imageProcessing` utils - Resize/optimize\n- Canvas API - Guide overlay and processing\n\nLet's explore the camera capture flow..."
+    },
+    {
+      "file": "src/hooks/useImageCapture.ts",
+      "line": 1,
+      "description": "## useImageCapture Hook\n\nCustom hook that encapsulates **WebRTC camera logic**:\n\n### Responsibilities\n\n1. **Request camera permission**: `navigator.mediaDevices.getUserMedia()`\n2. **Stream management**: Attach stream to `<video>` element\n3. **Capture photo**: Convert video frame to canvas → base64\n4. **Cleanup**: Stop camera tracks on unmount\n5. **Error handling**: Permission denied, no camera, etc.\n\n### Return Values\n\n```typescript\n{\n  videoRef,      // React ref for <video> element\n  isCapturing,   // Boolean camera state\n  error,         // Error message if failed\n  stopCamera,    // Manual cleanup function\n  capturePhoto   // Returns base64 snapshot\n}\n```\n\nThis abstracts complex WebRTC logic into a reusable hook."
+    },
+    {
+      "file": "src/utils/imageProcessing.ts",
+      "line": 1,
+      "description": "## Image Processing Utilities\n\nClient-side image manipulation functions:\n\n### Key Functions\n\n**`loadImage(url)`**\n- Returns Promise<HTMLImageElement>\n- Handles cross-origin images\n\n**`resizeImage(img, maxW, maxH)`**\n- Maintains aspect ratio\n- Uses Canvas API for processing\n- Returns base64 JPEG (92% quality)\n\n**`drawGuideOverlay(canvas, img)`**\n- Draws face alignment guide\n- Oval + corner markers\n\n### Why Client-Side?\n\n- **Privacy**: Photos never leave the device\n- **Performance**: No server round-trip\n- **Instant feedback**: Real-time processing"
+    },
+    {
+      "file": "src/components/MaskSelector.tsx",
+      "line": 1,
+      "description": "## MaskSelector Component\n\nDisplays grid of 6 traditional Japanese masks:\n\n### Masks Available\n\n1. **Hannya** (般若) - Female demon\n2. **Kitsune** (狐) - Fox spirit\n3. **Oni** (鬼) - Ogre/demon\n4. **Tengu** (天狗) - Mountain goblin\n5. **Okame** (お亀) - Happy woman\n6. **Hyottoko** (ひょっとこ) - Comical male\n\n### Current Implementation\n\n- Uses **placeholder gradients** (letter initials)\n- Future: Replace with actual PNG mask images\n- Responsive grid: 2 cols mobile, 3 cols desktop\n\n### Props\n\n```typescript\nselectedMask: MaskType | null\nonSelectMask: (mask: MaskType) => void\n```"
+    },
+    {
+      "file": "src/components/ThreeScene.tsx",
+      "line": 1,
+      "description": "## ThreeScene Component - The Heart of the App ❤️\n\nThis is the **most complex component** - handles all WebGL rendering:\n\n### Architecture\n\n```\nThreeScene (wrapper)\n  └─ Canvas (R3F)\n      └─ SceneContent (rendering logic)\n          ├─ Plane mesh\n          ├─ ShaderMaterial\n          └─ Animation loop\n```\n\n### Key Responsibilities\n\n1. **Texture loading**: Photo + mask as Three.js textures\n2. **Shader selection**: Dynamic material based on effect\n3. **Event handling**: Mouse/click for interactive effects\n4. **Animation**: `useFrame` hook for time-based updates\n5. **Uniform updates**: CPU → GPU communication\n\nLet's dive into the rendering pipeline..."
+    },
+    {
+      "file": "src/components/ThreeScene.tsx",
+      "line": 48,
+      "pattern": "const SceneContent",
+      "description": "## SceneContent - WebGL Rendering Logic\n\nThis inner component does the heavy lifting:\n\n### State Management\n\n- `mousePos` - Current cursor position (UV space 0-1)\n- `clickPos` - Last click position\n- `isRevealing` - Mouse button state\n- `progress` - Auto-animation progress (0-1)\n- `time` - Accumulated delta time\n\n### Three.js Hooks\n\n- `useThree()` - Access WebGL renderer, canvas, scene\n- `useFrame()` - Animation loop (runs every frame)\n- `useMemo()` - Optimize shader creation\n\n### Props\n\n```typescript\nphotoTexture: THREE.Texture  // User's photo\nmaskTexture: THREE.Texture   // Selected mask\neffect: EffectType           // Active shader\n```"
+    },
+    {
+      "file": "src/components/ThreeScene.tsx",
+      "line": 63,
+      "pattern": "const aspectRatio",
+      "description": "## Aspect Ratio Calculation\n\nCalculates correct plane dimensions to prevent image distortion:\n\n```typescript\naspectRatio = imageWidth / imageHeight\n```\n\n### Why This Matters\n\n- User photos have varying aspect ratios (portrait, landscape, square)\n- Three.js plane must match to avoid stretching\n- Recalculated when texture loads\n\n### Usage\n\nPassed to `<planeGeometry>` to set width:\n\n```tsx\n<planeGeometry args={[aspectRatio * 4, 4]} />\n```\n\nThis creates a plane 4 units tall with proportional width."
+    },
+    {
+      "file": "src/components/ThreeScene.tsx",
+      "line": 73,
+      "pattern": "const \\{ vertexShader",
+      "description": "## Dynamic Shader Creation\n\nThis `useMemo` is **critical** - it dynamically creates shader materials:\n\n### Process\n\n1. Check `effect` type (mouseReveal, fadeTransition, etc.)\n2. Import corresponding vertex/fragment shaders\n3. Create base uniforms (photo + mask textures)\n4. Add effect-specific uniforms\n5. Return shader configuration object\n\n### Why useMemo?\n\n- **Performance**: Only recreate when effect changes\n- **Prevent re-renders**: Stable object reference\n- **Expensive operation**: Shader compilation is costly\n\n### Return Structure\n\n```typescript\n{\n  vertexShader: string,\n  fragmentShader: string,\n  uniforms: { [key: string]: { value: any } }\n}\n```"
+    },
+    {
+      "file": "src/shaders/mouseReveal.ts",
+      "line": 1,
+      "description": "## Shader System - GLSL Code\n\nShaders are **GPU programs** written in GLSL (OpenGL Shading Language):\n\n### Two Shader Types\n\n**Vertex Shader**:\n- Runs once per vertex (4 vertices for our plane)\n- Transforms 3D position → 2D screen space\n- Passes UV coordinates to fragment shader\n\n**Fragment Shader**:\n- Runs once per pixel (millions of times!)\n- Samples textures\n- Calculates final pixel color\n- Returns `gl_FragColor`\n\n### Standard Pattern\n\nAll effects share the same vertex shader, differ in fragment shader logic.\n\nLet's examine the fragment shader..."
+    },
+    {
+      "file": "src/shaders/mouseReveal.ts",
+      "line": 11,
+      "pattern": "export const mouseRevealFragmentShader",
+      "description": "## Fragment Shader Anatomy\n\n### Uniforms (CPU → GPU)\n\n```glsl\nuniform sampler2D uPhotoTexture;   // User's photo\nuniform sampler2D uMaskTexture;    // Selected mask\nuniform vec2 uMousePosition;       // Cursor position\nuniform float uRevealRadius;       // Circle size\nuniform bool uIsRevealing;         // Mouse button state\n```\n\n### Varyings (Vertex → Fragment)\n\n```glsl\nvarying vec2 vUv;  // UV coordinates (0-1)\n```\n\n### Main Logic\n\n1. **Sample textures**: `texture2D(texture, vUv)`\n2. **Calculate distance**: Mouse cursor to current pixel\n3. **Blend colors**: Mix photo and mask based on distance\n4. **Output**: `gl_FragColor = vec4(r, g, b, a)`\n\nThis runs **millions of times per frame** - must be optimized!"
+    },
+    {
+      "file": "src/components/ThreeScene.tsx",
+      "line": 200,
+      "pattern": "useFrame\\(\\(state, delta\\)",
+      "description": "## Animation Loop - useFrame Hook\n\nThis hook runs **every frame** (~60 times per second):\n\n### Parameters\n\n- `state` - Three.js scene state (camera, clock, etc.)\n- `delta` - Time since last frame (for smooth animation)\n\n### Responsibilities\n\n1. **Update uniforms**: Send new values to GPU\n2. **Accumulate time**: For auto-animations\n3. **Calculate progress**: Loop animations (0 → 1 → 0)\n4. **Effect-specific logic**: Different updates per effect\n\n### Example: Fade Transition\n\n```typescript\ncase 'fadeTransition':\n  material.uniforms.uProgress.value = \n    (Math.sin(time * 0.5) + 1) / 2;  // Oscillate 0-1\n  break;\n```\n\nThis creates smooth, continuous animations without JavaScript timers."
+    },
+    {
+      "file": "src/components/ThreeScene.tsx",
+      "line": 140,
+      "pattern": "useEffect\\(\\(\\) => \\{",
+      "description": "## Event Handling - Mouse Tracking\n\nThis `useEffect` sets up **mouse event listeners** on the Three.js canvas:\n\n### Coordinate Transformation\n\n```typescript\nconst rect = gl.domElement.getBoundingClientRect();\nconst x = (clientX - rect.left) / rect.width;      // 0-1\nconst y = 1 - (clientY - rect.top) / rect.height;  // Flip Y!\n```\n\n### Why Flip Y?\n\n- **DOM coordinates**: (0,0) at top-left\n- **WebGL/Three.js**: (0,0) at bottom-left\n- Must invert Y-axis for correct positioning\n\n### Events Handled\n\n- `mousemove` - Continuous tracking\n- `mousedown` - Start revealing\n- `mouseup` - Stop revealing\n- `click` - Click-based effects\n\n### Cleanup\n\nRemoves listeners on unmount or effect change to prevent memory leaks."
+    },
+    {
+      "file": "src/components/EffectSelector.tsx",
+      "line": 1,
+      "description": "## EffectSelector Component\n\nDisplays categorized effect buttons:\n\n### Props\n\n```typescript\ntitle: string              // \"Interactive\" or \"Auto\"\nicon: string               // Emoji icon\neffects: Effect[]          // Filtered effects array\nselectedEffect: EffectType // Currently active\nonSelectEffect: (e) => void // Callback\n```\n\n### Layout\n\n- **Mobile**: Stack buttons vertically\n- **Desktop**: Grid layout, 2 columns\n- **Active state**: Highlighted with `japanese-red` border\n\n### Integration\n\nUsed twice in `App.tsx`:\n- Interactive effects panel\n- Auto effects panel\n\nSeparate panels improve UX and category understanding."
+    },
+    {
+      "file": "src/utils/cn.ts",
+      "line": 1,
+      "description": "## Utility: Class Name Merger\n\nThe `cn()` function merges Tailwind classes intelligently:\n\n### Why Needed?\n\nTailwind classes can conflict:\n\n```tsx\nclassName=\"bg-red-500 bg-blue-500\"  // Which wins?\n```\n\n### How It Works\n\nUses `clsx` + `tailwind-merge`:\n\n```typescript\ncn(\n  \"px-4 py-2\",              // Base classes\n  isActive && \"bg-red-500\", // Conditional\n  \"bg-blue-500\"             // Override\n)\n// Result: \"px-4 py-2 bg-blue-500\" (blue wins)\n```\n\n### Benefits\n\n- **Conflict resolution**: Later classes override earlier\n- **Conditional logic**: Clean ternary expressions\n- **Type safety**: TypeScript compatible"
+    },
+    {
+      "file": "tailwind.config.js",
+      "line": 1,
+      "description": "## Tailwind Configuration\n\nCustom theme extending Tailwind defaults:\n\n### Custom Colors (Japanese Theme)\n\n```javascript\ncolors: {\n  japanese: {\n    red: '#d32f2f',        // Primary accent\n    darkRed: '#b71c1c',    // Hover states\n    lightRed: '#e57373',   // Lighter variant\n    black: '#0d0d0d',      // Backgrounds\n    gray: '#1a1a1a',       // Secondary bg\n    lightGray: '#424242'   // Tertiary\n  }\n}\n```\n\n### Usage\n\n```tsx\nclassName=\"bg-japanese-black text-japanese-red\"\nclassName=\"hover:bg-japanese-darkRed\"\n```\n\n### Content Paths\n\nTells Tailwind which files to scan for class usage:\n\n```javascript\ncontent: ['./index.html', './src/**/*.{ts,tsx}']\n```"
+    },
+    {
+      "file": "vite.config.ts",
+      "line": 1,
+      "description": "## Build Configuration - Vite\n\nVite handles:\n\n### Development\n\n- **HMR**: Hot Module Replacement (instant updates)\n- **Fast refresh**: Preserve React state on save\n- **Dev server**: Typically on `localhost:5173`\n\n### Production Build\n\n- **TypeScript compilation**: Type checking + transpilation\n- **Asset optimization**: Minification, code splitting\n- **Tree shaking**: Remove unused code\n\n### Plugins\n\n- `@vitejs/plugin-react` - React Fast Refresh support\n\n### Why Vite?\n\n- **Extremely fast**: Uses native ES modules\n- **No bundling in dev**: Instant startup\n- **Optimized production**: Rollup-based bundling"
+    },
+    {
+      "file": "package.json",
+      "line": 1,
+      "description": "## Project Dependencies\n\nKey packages and their roles:\n\n### Runtime Dependencies\n\n- **react + react-dom**: UI framework\n- **three**: WebGL 3D library\n- **@react-three/fiber**: React renderer for Three.js\n- **clsx + tailwind-merge**: Utility class merging\n\n### Dev Dependencies\n\n- **typescript**: Type checking\n- **vite**: Build tool\n- **tailwindcss**: CSS framework\n- **@types/**: TypeScript definitions\n\n### Scripts\n\n```json\n\"dev\": \"vite\",              // Dev server\n\"build\": \"tsc && vite build\", // Production build\n\"preview\": \"vite preview\"     // Preview build\n```"
+    },
+    {
+      "directory": "src/shaders",
+      "description": "## Shaders Directory\n\nContains **10 shader effect files**, each exporting:\n\n```typescript\nexport const effectNameVertexShader: string\nexport const effectNameFragmentShader: string\n```\n\n### Effect Categories\n\n**Interactive** (3 files):\n- `mouseReveal.ts` - Cursor-based reveal\n- `circleReveal.ts` - Click-to-expand circles\n- `rippleDistortion.ts` - Water ripple effect\n\n**Auto** (7 files):\n- `fadeTransition.ts` - Cross-fade\n- `wipeReveal.ts` - Curtain wipe\n- `diagonalWipe.ts` - Corner sweep\n- `pixelateDissolve.ts` - Pixel blocks\n- `radialWipe.ts` - Clock hand\n- `zoomReveal.ts` - Scale animation\n- `glitchTransition.ts` - Digital glitch\n\n### Adding New Effects\n\n1. Create shader file here\n2. Add to `EffectType` union\n3. Update `ThreeScene` switch case\n4. Add to `constants/effects.ts`"
+    },
+    {
+      "directory": "docs",
+      "description": "## Documentation Directory\n\nComprehensive project documentation:\n\n### Files\n\n- **README.md**: Documentation index\n- **CONTRIBUTING.md**: Development workflow\n- **face-detection.md**: Future TensorFlow.js integration\n- **export-functionality.md**: Image export feature\n- **touch-gestures.md**: Mobile gesture controls\n- **mask-customization.md**: Color/opacity adjustments\n- **animation-recording.md**: Record and export animations\n\n### Features Subdirectory\n\nIndividual feature documents:\n- `001-image-preview-after-upload.md`\n- Follow FEAT-XXX naming pattern\n\n### Work Item System\n\n- **Features**: FEAT-XXX\n- **Bugs**: BUG-XXX\n- **Hotfixes**: HOTFIX-XXX"
+    },
+    {
+      "file": ".github/copilot-instructions.md",
+      "line": 1,
+      "description": "## AI Coding Instructions\n\nThis file guides AI assistants (like GitHub Copilot) on:\n\n### What's Included\n\n1. **Project overview**: Core concept and flow\n2. **Architecture patterns**: Component structure\n3. **Development guides**: Adding effects, masks\n4. **Mobile-first styling**: Tailwind patterns\n5. **Shader system**: GLSL implementation\n6. **Common patterns**: Conditional rendering, state flow\n7. **Work item tracking**: Feature/bug nomenclature\n\n### Purpose\n\nEnsures consistent:\n- Code style and patterns\n- Architecture decisions\n- Documentation practices\n- Development workflow\n\nThis document is the **source of truth** for project structure and conventions."
+    },
+    {
+      "title": "Congratulations! 🎉",
+      "description": "# Tour Complete!\n\nYou've now explored the complete architecture of **Japanese Masks Vibe**!\n\n## What You Learned\n\n✅ **Application Flow**: Upload → Select → Experience  \n✅ **State Management**: Simple local state with callbacks  \n✅ **Component Architecture**: Conditional rendering pattern  \n✅ **WebGL Pipeline**: Three.js + React Three Fiber integration  \n✅ **Shader System**: Dynamic GLSL material creation  \n✅ **Event Handling**: Mouse tracking and coordinate transformation  \n✅ **Build System**: Vite + TypeScript configuration  \n\n## Key Architectural Principles\n\n1. **Privacy-First**: All processing client-side\n2. **Mobile-First**: Responsive Tailwind design\n3. **Type-Safe**: Strict TypeScript throughout\n4. **Extensible**: Easy to add new effects/masks\n5. **Performant**: Optimized shader updates\n\n## Next Steps\n\n📚 **Explore More Tours**:\n- [Shader System Deep Dive] - GLSL techniques\n- [Component Patterns] - React best practices\n- [Mobile Optimization] - Touch gestures & responsive design\n\n🛠️ **Try Adding**:\n- A new shader effect\n- A custom mask\n- Touch gesture controls\n\n📖 **Read Documentation**:\n- `docs/README.md` - Feature planning\n- `docs/CONTRIBUTING.md` - Development workflow\n\nHappy coding! 🚀✨"
+    }
+  ]
+}

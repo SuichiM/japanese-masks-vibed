@@ -4,6 +4,7 @@ import { MaskSelector } from "./components/MaskSelector";
 import { EffectSelector } from "./components/EffectSelector";
 import { ThreeScene } from "./components/ThreeScene";
 import { MaskType, EffectType } from "./types";
+import { INTERACTIVE_EFFECTS, AUTO_EFFECTS } from "./constants/effects";
 
 function App() {
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
@@ -18,12 +19,12 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-japanese-gray">
+    <div className="min-h-screen bg-japanese-gray flex flex-col overflow-y-scroll">
       {/* Header */}
-      <header className="bg-japanese-black border-b-4 border-japanese-red py-8 md:py-12 px-4">
+      <header className="bg-japanese-black border-b-4 border-japanese-red py-4 md:py-6 px-4">
         <div className="max-w-6xl mx-auto text-center">
           <h1 className="text-3xl md:text-5xl font-bold text-white mb-3 md:mb-4">
-            🎭 Japanese Masks Vibe
+            🎭 Japanese Masks - Vibe coded project
           </h1>
           <p className="text-base md:text-xl text-gray-300">
             Transform your photos with traditional Japanese masks and WebGL
@@ -33,11 +34,11 @@ function App() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto py-8 md:py-12 px-4">
+      <main className="flex-1 max-w-5xl mx-auto py-4 md:py-6 px-4 w-full">
         {!uploadedImage ? (
           // Step 1: Upload or Capture Image
           <div className="flex flex-col items-center">
-            <div className="mb-8 text-center">
+            <div className="mb-4 text-center">
               <h2 className="text-2xl md:text-3xl font-bold text-white mb-2">
                 Step 1: Choose Your Photo
               </h2>
@@ -50,7 +51,7 @@ function App() {
         ) : !selectedMask ? (
           // Step 2: Select Mask
           <div className="flex flex-col items-center">
-            <div className="mb-8 text-center">
+            <div className="mb-4 text-center">
               <h2 className="text-2xl md:text-3xl font-bold text-white mb-2">
                 Step 2: Select Your Mask
               </h2>
@@ -87,23 +88,71 @@ function App() {
               </p>
             </div>
 
-            {/* Three.js Scene */}
-            <div className="w-full max-w-4xl mx-auto">
-              <ThreeScene
-                photoUrl={uploadedImage}
-                maskType={selectedMask}
-                effect={selectedEffect}
-              />
+            {/* Desktop Layout: Effects on sides, Image in center */}
+            <div className="hidden md:flex gap-6 items-start justify-center">
+              {/* Left: Interactive Effects */}
+              <div className="w-64 lg:w-72 flex-shrink-0">
+                <EffectSelector
+                  title="Interactive"
+                  icon="🖱️"
+                  effects={INTERACTIVE_EFFECTS}
+                  selectedEffect={selectedEffect}
+                  onSelectEffect={setSelectedEffect}
+                />
+              </div>
+
+              {/* Center: Three.js Scene */}
+              <div className="flex-1 max-w-2xl">
+                <ThreeScene
+                  photoUrl={uploadedImage}
+                  maskType={selectedMask}
+                  effect={selectedEffect}
+                />
+              </div>
+
+              {/* Right: Auto Effects */}
+              <div className="w-64 lg:w-72 flex-shrink-0">
+                <EffectSelector
+                  title="Auto"
+                  icon="✨"
+                  effects={AUTO_EFFECTS}
+                  selectedEffect={selectedEffect}
+                  onSelectEffect={setSelectedEffect}
+                />
+              </div>
             </div>
 
-            {/* Effect Selector */}
-            <EffectSelector
-              selectedEffect={selectedEffect}
-              onSelectEffect={setSelectedEffect}
-            />
+            {/* Mobile Layout: Effect Selector below image */}
+            <div className="md:hidden flex flex-col gap-8">
+              <div className="space-b-4">
+                <EffectSelector
+                  title="Interactive Effects"
+                  icon="🖱️"
+                  effects={INTERACTIVE_EFFECTS}
+                  selectedEffect={selectedEffect}
+                  onSelectEffect={setSelectedEffect}
+                />
+              </div>
+              <div className="w-full">
+                <ThreeScene
+                  photoUrl={uploadedImage}
+                  maskType={selectedMask}
+                  effect={selectedEffect}
+                />
+              </div>
+              <div className="space-t-4">
+                <EffectSelector
+                  title="Auto Effects"
+                  icon="✨"
+                  effects={AUTO_EFFECTS}
+                  selectedEffect={selectedEffect}
+                  onSelectEffect={setSelectedEffect}
+                />
+              </div>
+            </div>
 
             {/* Navigation Buttons */}
-            <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
+            <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mt-4">
               <button
                 className="px-8 py-3 bg-japanese-lightGray hover:bg-gray-600 text-white rounded-xl transition-all duration-300 font-semibold"
                 onClick={() => setSelectedMask(null)}
@@ -122,7 +171,7 @@ function App() {
       </main>
 
       {/* Footer */}
-      <footer className="bg-japanese-black border-t border-gray-800 py-8 mt-16">
+      <footer className="bg-japanese-black border-t border-gray-800 py-8 mt-auto">
         <div className="max-w-6xl mx-auto px-4 text-center">
           <p className="text-gray-400 text-sm md:text-base">
             Built with React, TypeScript, Three.js, and Tailwind CSS

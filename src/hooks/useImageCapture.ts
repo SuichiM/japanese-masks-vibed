@@ -16,12 +16,15 @@ export const useImageCapture = () => {
         },
       });
 
+      streamRef.current = stream;
+      setIsCapturing(true);
+      setError(null);
+
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        streamRef.current = stream;
-        setIsCapturing(true);
-        setError(null);
       }
+
+      return true;
     } catch (err) {
       setError("Unable to access camera. Please check permissions.");
       console.error("Camera error:", err);
